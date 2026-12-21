@@ -516,6 +516,15 @@
       if (typeof data.dispMM === 'number') {
         document.getElementById('dispVal').innerHTML = `${data.dispMM.toFixed(4)} <span class="text-sm font-normal text-slate-400">mm</span>`;
       }
+      // Also plot live points on the mobile graph
+      if (typeof data.dispMM === 'number' && typeof data.forceG === 'number' && compressionChart && (data.dispMM > 0 || data.forceG > 0)) {
+        const pts = compressionChart.data.datasets[0].data;
+        const last = pts[pts.length - 1];
+        if (!last || last.x !== data.dispMM || last.y !== data.forceG) {
+          pts.push({ x: data.dispMM, y: data.forceG });
+          compressionChart.update('none');
+        }
+      }
     };
 
     window.exportSavedTestCSV = function(id) {
@@ -793,7 +802,11 @@
         const newStatus = line.replace("[STATUS]", "").trim();
         document.getElementById('statusText').innerText = newStatus;
         if (window.pushTelemetryToCloud) {
-          window.pushTelemetryToCloud(newStatus, 0, 0, 0);
+          // Keep the last displayed readings instead of overwriting with 0, 0, 0
+          const lastForceG = parseFloat(document.getElementById('forceVal')?.innerText) || 0;
+          const lastForceN = parseFloat(document.getElementById('forceNVal')?.innerText) || 0;
+          const lastDispMM = parseFloat(document.getElementById('dispVal')?.innerText) || 0;
+          window.pushTelemetryToCloud(newStatus, lastForceG, lastForceN, lastDispMM);
         }
         return;
       }
