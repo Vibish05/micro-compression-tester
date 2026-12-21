@@ -732,7 +732,13 @@
       }
 
       if (!port || !port.writable) {
-        appendConsole("[Error] Serial port not connected.");
+        // No USB connected (e.g., on mobile) -> send command via Firebase Remote Control
+        if (window.sendRemoteCommandToCloud) {
+          const sent = await window.sendRemoteCommandToCloud(cmd);
+          if (!sent) appendConsole("[Error] Could not send remote command to cloud.");
+        } else {
+          appendConsole("[Error] Serial port not connected.");
+        }
         return;
       }
 
@@ -746,6 +752,7 @@
         appendConsole("[Write Error] " + err.message);
       }
     }
+    window.sendLocalSerialCommand = sendSerialCommand;
 
     function startTest() {
       const targetG = document.getElementById('targetForceInput').value;
