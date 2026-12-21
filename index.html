@@ -267,6 +267,28 @@
             </button>
           </div>
         </div>
+
+        <!-- Saved Cloud Test History Table -->
+        <div class="overflow-x-auto border border-slate-800 rounded-xl bg-slate-950">
+          <table class="w-full text-left text-xs text-slate-300">
+            <thead class="bg-slate-900/90 text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
+              <tr>
+                <th class="px-3 py-2.5 whitespace-nowrap">Date &amp; Time</th>
+                <th class="px-3 py-2.5">Operator</th>
+                <th class="px-3 py-2.5">Sample</th>
+                <th class="px-3 py-2.5 whitespace-nowrap">Peak Force</th>
+                <th class="px-3 py-2.5 whitespace-nowrap">Max Disp</th>
+                <th class="px-3 py-2.5 text-right whitespace-nowrap">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody" class="divide-y divide-slate-800/80">
+              <tr>
+                <td colspan="6" class="px-3 py-4 text-center text-slate-500">No saved tests yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
         <div id="serialConsole" class="bg-slate-950 border border-slate-800 rounded-xl p-3 h-32 overflow-y-auto font-mono text-xs text-slate-300 space-y-1">
           <div class="text-slate-500">[System] Dashboard initialized. Ready to connect USB or simulate.</div>
         </div>
@@ -645,6 +667,17 @@
         window.appendConsole(`[Cloud] Loaded saved test "${record.sample}" onto graph.`);
       } catch (e) {
         window.appendConsole('[Cloud Error] Failed to load saved curve.');
+      }
+    };
+
+    window.deleteSavedTest = async function(id) {
+      if (!db || !currentUser) return;
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'compression_tests', id));
+        window.appendConsole('[Cloud] Deleted saved test record.');
+      } catch (err) {
+        console.error('Delete error:', err);
+        window.appendConsole(`[Cloud Error] ${err.message}`);
       }
     };
 
