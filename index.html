@@ -259,42 +259,11 @@
               Connecting...
             </span>
           </h2>
-          <input type="text" id="historySearchInput" oninput="renderHistoryTable()" placeholder="Filter by operator or sample..."
-            class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500 w-56">
-        </div>
-        <div class="overflow-x-auto max-h-60 overflow-y-auto border border-slate-800 rounded-xl">
-          <table class="w-full text-left text-xs text-slate-300">
-            <thead class="bg-slate-950 text-slate-400 uppercase sticky top-0">
-              <tr>
-                <th class="px-3 py-2">Date / Time</th>
-                <th class="px-3 py-2">Operator</th>
-                <th class="px-3 py-2">Sample</th>
-                <th class="px-3 py-2">Peak Force</th>
-                <th class="px-3 py-2">Max Disp</th>
-                <th class="px-3 py-2 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody id="historyTableBody" class="divide-y divide-slate-800/80">
-              <tr>
-                <td colspan="6" class="px-3 py-4 text-center text-slate-500">Waiting for cloud sync...</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- Serial Console & Export -->
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
-        <div class="flex justify-between items-center">
-          <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-            <i class="fa-solid fa-terminal text-indigo-400"></i> Serial Data Stream (CSV)
-          </h2>
-          <div class="flex space-x-2">
-            <button onclick="exportCSV()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-3 py-1.5 rounded-lg transition">
-              <i class="fa-solid fa-download mr-1"></i> Export CSV
-            </button>
-            <button onclick="clearConsole()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white border border-slate-700 px-3 py-1.5 rounded-lg transition">
-              Clear
+          <div class="flex items-center gap-2">
+            <input type="text" id="historySearchInput" oninput="renderHistoryTable()" placeholder="Filter by operator or sample..."
+              class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500 w-48 sm:w-56">
+            <button onclick="exportAllHistoryCSV()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-3 py-1.5 rounded-lg transition whitespace-nowrap">
+              <i class="fa-solid fa-file-csv mr-1 text-emerald-400"></i> Export CSV
             </button>
           </div>
         </div>
@@ -550,14 +519,47 @@
       }
     };
 
-    window.deleteSavedTest = async function(id) {
-      if (!db || !currentUser) return;
-      try {
-        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'compression_tests', id));
-        window.appendConsole('[Cloud] Deleted test record.');
-      } catch (err) {
-        window.appendConsole(`[Cloud Error] ${err.message}`);
+    window.exportAllHistoryCSV = function() {
+      const q = (document.getElementById('historySearchInput')?.value || '').trim().toLowerCase();
+      const filtered = savedTestsCache.filter((item) => {
+        if (!q) return true;
+        return (
+          (item.operator || '').toLowerCase().includes(q) ||
+          (item.sample || '').toLowerCase().includes(q)
+        );
+      });
+
+      if (filtered.length === 0) {
+        window.appendConsole('[Cloud] No saved test records to export.');
+        return;
       }
+
+      const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+      const rows = ['Date_Time,Operator,Sample,Target_Force_g,Peak_Force_g,Peak_Force_N,Max_Displacement_mm\n'];
+      filtered.forEach((item) => {
+        const dt = item.createdAt ? new Date(item.createdAt).toLocaleString() : '';
+        const peakG = Number(item.peakForceG || 0);
+        rows.push([
+          escapeCsv(dt),
+          escapeCsv(item.operator || 'Unknown'),
+          escapeCsv(item.sample || 'Untitled'),
+          Number(item.targetForceG || 0).toFixed(2),
+          peakG.toFixed(2),
+          (peakG * 0.00980665).toFixed(4),
+          Number(item.maxDispMM || 0).toFixed(4)
+        ].join(',') + '\n');
+      });
+
+      const blob = new Blob(rows, { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cloud_test_history_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      window.appendConsole(`[Cloud] Exported ${filtered.length} test record(s) to CSV.`);
     };
 
     function subscribeToTestHistory() {
