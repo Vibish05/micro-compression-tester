@@ -560,6 +560,130 @@
       }
     };
 
+    function subscribeToTestHistory() {
+      if (!db || !currentUser) return;
+      const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'compression_tests');
+      onSnapshot(
+        colRef,
+        (snapshot) => {
+          savedTestsCache = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+          savedTestsCache.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          window.renderHistoryTable();
+        },
+        (err) => {
+          console.error('History snapshot error:', err);
+          updateCloudBadge('Sync Error', false);
+        }
+      );
+    }
+
+    window.saveCurrentTestToCloud = async function() {
+      if (!db || !currentUser) {
+        window.appendConsole('[Cloud Error] Cloud database not connected yet.');
+        return;
+      }
+
+      const operator = (document.getElementById('operatorNameInput')?.value || '').trim() || 'Unknown';
+      const sample = (document.getElementById('sampleNameInput')?.value || '').trim() || 'Untitled Sample';
+      const targetForceG = parseFloat(document.getElementById('targetForceInput')?.value) || 0;
+      const pts = window.getCurrentChartPoints ? window.getCurrentChartPoints() : [];
+
+      if (pts.length === 0) {
+        window.appendConsole('[Cloud] No test data on the graph to save yet.');
+        return;
+      }
+
+      let peakForceG = 0;
+      let maxDispMM = 0;
+      pts.forEach((pt) => {
+        if (Number(pt.y) > peakForceG) peakForceG = Number(pt.y);
+        if (Number(pt.x) > maxDispMM) maxDispMM = Number(pt.x);
+      });
+
+      const btn = document.getElementById('saveCloudBtn');
+      const originalHtml = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Saving...</span>';
+      }
+
+      try {
+        await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'compression_tests'), {
+          operator,
+          sample,
+          targetForceG,
+          peakForceG,
+          maxDispMM,
+          pointsJson: JSON.stringify(pts),
+          createdAt: Date.now(),
+          createdByUid: currentUser.uid
+        });
+        window.appendConsole(`[Cloud] Saved test for "${sample}" by ${operator} (${peakForceG.toFixed(2)} g).`);
+      } catch (err) {
+        console.error('Save error:', err);
+        window.appendConsole(`[Cloud Error] ${err.message}`);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = originalHtml;
+        }
+      }
+    };
+
+    window.loadSavedTest = function(id) {
+      const record = savedTestsCache.find((x) => x.id === id);
+      if (!record) return;
+      try {
+        const pts = JSON.parse(record.pointsJson || '[]');
+        if (window.loadPointsToGraph) {
+          window.loadPointsToGraph(pts, record.peakForceG || 0, record.maxDispMM || 0);
+        }
+        document.getElementById('operatorNameInput').value = record.operator || '';
+        document.getElementById('sampleNameInput').value = record.sample || '';
+        window.appendConsole(`[Cloud] Loaded saved test "${record.sample}" onto graph.`);
+      } catch (e) {
+        window.appendConsole('[Cloud Error] Failed to load saved curve.');
+      }
+    };
+
+    window.renderHistoryTable = function() {
+      const tbody = document.getElementById('historyTableBody');
+      if (!tbody) return;
+      const q = (document.getElementById('historySearchInput')?.value || '').trim().toLowerCase();
+      const filtered = savedTestsCache.filter((item) => {
+        if (!q) return true;
+        return (
+          (item.operator || '').toLowerCase().includes(q) ||
+          (item.sample || '').toLowerCase().includes(q)
+        );
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-3 py-4 text-center text-slate-500">No saved tests found.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered
+        .map((item) => {
+          const dt = item.createdAt ? new Date(item.createdAt).toLocaleString() : '-';
+          return `
+            <tr class="hover:bg-slate-800/40 transition">
+              <td class="px-3 py-2 whitespace-nowrap text-slate-400">${escapeHtml(dt)}</td>
+              <td class="px-3 py-2 font-medium text-white">${escapeHtml(item.operator || 'Unknown')}</td>
+              <td class="px-3 py-2 text-indigo-300">${escapeHtml(item.sample || 'Untitled')}</td>
+              <td class="px-3 py-2">${Number(item.peakForceG || 0).toFixed(2)} g</td>
+              <td class="px-3 py-2">${Number(item.maxDispMM || 0).toFixed(4)} mm</td>
+              <td class="px-3 py-2 text-right whitespace-nowrap space-x-1">
+                <button onclick="loadSavedTest('${item.id}')" class="px-2 py-1 rounded bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30">Load</button>
+                <button onclick="exportSavedTestCSV('${item.id}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">CSV</button>
+                <button onclick="deleteSavedTest('${item.id}')" class="px-2 py-1 rounded bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 border border-rose-500/30">Del</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+    };
+
     function escapeHtml(str) {
       return String(str)
         .replace(/&/g, '&amp;')
