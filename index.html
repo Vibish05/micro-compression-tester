@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Micro Compression Tester Dashboard</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js for Live Graphing -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    /* Custom Scrollbar for Terminal */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased">
+
+  <!-- Header -->
+  <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-50 px-6 py-4 flex flex-wrap justify-between items-center shadow-lg">
+    <div class="flex items-center space-x-3">
+      <div class="bg-indigo-600 p-2.5 rounded-xl shadow-md shadow-indigo-500/20 text-white">
+        <i class="fa-solid fa-microchip text-xl"></i>
+      </div>
+      <div>
+        <h1 class="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+          Micro Compression Tester
+          <span id="connectionBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/20">
+            Disconnected
+          </span>
+        </h1>
+        <p class="text-xs text-slate-400">High-Precision Stepper & Load Cell Telemetry Dashboard</p>
+      </div>
+    </div>
+    
+    <!-- Connection Controls -->
+    <div class="flex items-center space-x-3 mt-3 sm:mt-0">
+      <button id="remoteHostBtn" onclick="toggleRemoteHost()" class="flex items-center space-x-2 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-4 py-2 rounded-xl text-sm font-medium transition">
+        <i class="fa-solid fa-tower-broadcast"></i>
+        <span id="remoteHostBtnText">Remote Host: OFF</span>
+      </button>
+      <button id="connectBtn" onclick="toggleConnection()" class="flex items-center space-x-2 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-lg shadow-indigo-600/30">
+        <i class="fa-solid fa-plug"></i>
+        <span id="connectBtnText">Connect USB</span>
+      </button>
+      <button onclick="toggleSimulation()" id="simBtn" class="flex items-center space-x-2 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-4 py-2 rounded-xl text-sm font-medium transition">
+        <i class="fa-solid fa-laptop-code"></i>
+        <span>Simulate</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Grid Layout -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+    
+    <!-- Left Column: Controls & Status -->
+    <div class="space-y-6">
+      
+      <!-- Status Card -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-2">
+          <i class="fa-solid fa-gauge-high text-indigo-400"></i> Machine Status
+        </h2>
+        <div id="statusBox" class="bg-indigo-950/40 border border-indigo-500/30 rounded-xl p-4 text-indigo-300 font-medium text-sm flex items-center space-x-3">
+          <span class="relative flex h-3 w-3">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-3 w-3 bg-indigo-500"></span>
+          </span>
+          <span id="statusText">System Idle (Waiting)</span>
+        </div>
+      </div>
+
+      <!-- Test Configuration & Start -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+          <i class="fa-solid fa-sliders text-indigo-400"></i> Compression Test Setup
+        </h2>
+        
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Operator Name</label>
+            <input type="text" id="operatorNameInput" placeholder="e.g. Arun K."
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500 transition">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Sample ID / Name</label>
+            <input type="text" id="sampleNameInput" placeholder="e.g. Foam-A1"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500 transition">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">Target Force Limit (Grams)</label>
+          <div class="relative">
+            <input type="number" id="targetForceInput" value="50.0" min="2.0" max="190.0" step="5.0"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-white text-lg font-semibold focus:outline-none focus:border-indigo-500 transition">
+            <div class="absolute right-4 top-3.5 text-slate-400 text-sm font-medium">grams</div>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">Safe load limit: 2.0g to 190.0g (protects 200g load cell)</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 pt-2">
+          <button onclick="startTest()" class="flex items-center justify-center space-x-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3 px-4 rounded-xl shadow-lg shadow-emerald-600/20 transition">
+            <i class="fa-solid fa-play"></i>
+            <span>Start Test</span>
+          </button>
+          <button onclick="sendSerialCommand('x')" class="flex items-center justify-center space-x-2 bg-rose-600 hover:bg-rose-500 text-white font-semibold py-3 px-4 rounded-xl shadow-lg shadow-rose-600/20 transition">
+            <i class="fa-solid fa-stop"></i>
+            <span>Emergency Stop</span>
+          </button>
+        </div>
+
+        <button onclick="saveCurrentTestToCloud()" id="saveCloudBtn" class="w-full flex items-center justify-center space-x-2 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 font-semibold py-2.5 px-4 rounded-xl text-sm transition">
+          <i class="fa-solid fa-cloud-arrow-up"></i>
+          <span>Save Test to Cloud</span>
+        </button>
+      </div>
+
+      <!-- Manual Jog & Calibration -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+          <i class="fa-solid fa-arrows-up-down text-indigo-400"></i> Manual Positioning & Calibration
+        </h2>
+        
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="sendSerialCommand('u')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 py-2.5 px-3 rounded-xl text-xs font-semibold transition flex flex-col items-center gap-1">
+            <i class="fa-solid fa-arrow-up text-indigo-400"></i> Jog Up (2mm)
+          </button>
+          <button onclick="sendSerialCommand('d')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 py-2.5 px-3 rounded-xl text-xs font-semibold transition flex flex-col items-center gap-1">
+            <i class="fa-solid fa-arrow-down text-indigo-400"></i> Jog Down (2mm)
+          </button>
+          <button onclick="sendSerialCommand('h')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 py-2.5 px-3 rounded-xl text-xs font-semibold transition flex flex-col items-center gap-1">
+            <i class="fa-solid fa-house text-indigo-400"></i> Go Home (0mm)
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button onclick="sendSerialCommand('z')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 py-2 px-3 rounded-xl text-xs font-medium transition">
+            <i class="fa-solid fa-bullseye text-indigo-400 mr-1"></i> Set Home Zero
+          </button>
+          <button onclick="sendSerialCommand('t')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 py-2 px-3 rounded-xl text-xs font-medium transition">
+            <i class="fa-solid fa-scale-balanced text-indigo-400 mr-1"></i> Tare Scale (0g)
+          </button>
+        </div>
+      </div>
+
+      <!-- Upward Load Cell Calibration Wizard -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
+        <div class="flex justify-between items-center">
+          <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+            <i class="fa-solid fa-compass-drafting text-amber-400"></i> Upward Load Cell Calibration
+          </h2>
+          <button id="calMonBtn" onclick="toggleCalMonitor()" class="text-xs bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2.5 py-1 rounded-lg font-medium transition">
+            Live Read: OFF
+          </button>
+        </div>
+
+        <p class="text-xs text-slate-400 leading-relaxed">
+          1. Remove all contact from platen & click <strong class="text-slate-200">Tare</strong>.<br>
+          2. Apply a known upward load (bottom-to-top) & enter mass below:
+        </p>
+
+        <div class="grid grid-cols-2 gap-2 bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs">
+          <div>
+            <span class="text-slate-500 block">Live Force (g)</span>
+            <span id="calLiveForce" class="text-sm font-bold text-amber-400">0.00 g</span>
+          </div>
+          <div>
+            <span class="text-slate-500 block">Active Factor</span>
+            <span id="calActiveFactor" class="text-sm font-bold text-indigo-400">562.53</span>
+          </div>
+        </div>
+
+        <div class="flex gap-2">
+          <input type="number" id="knownCalMassInput" value="50.0" min="1.0" max="190.0" step="0.5" placeholder="Known (g)"
+            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm font-semibold focus:outline-none focus:border-amber-500 transition">
+          <button onclick="calibrateUpwardLoad()" class="whitespace-nowrap bg-amber-600 hover:bg-amber-500 text-white font-semibold px-4 py-2 rounded-xl text-xs shadow-lg shadow-amber-600/20 transition">
+            Calibrate Upward
+          </button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right Column: Live Graph & Telemetry Cards -->
+    <div class="lg:col-span-2 space-y-6 flex flex-col">
+      
+      <!-- Real-Time Telemetry Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        
+        <!-- Force Card (Grams) -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex items-center justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-400 uppercase">Current Force</p>
+            <h3 id="forceVal" class="text-2xl font-bold text-white mt-1">0.00 <span class="text-sm font-normal text-slate-400">g</span></h3>
+          </div>
+          <div class="bg-indigo-500/10 text-indigo-400 p-3 rounded-xl border border-indigo-500/20">
+            <i class="fa-solid fa-weight-scale text-xl"></i>
+          </div>
+        </div>
+
+        <!-- Force Card (Newtons) -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex items-center justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-400 uppercase">Load (Newtons)</p>
+            <h3 id="forceNVal" class="text-2xl font-bold text-white mt-1">0.0000 <span class="text-sm font-normal text-slate-400">N</span></h3>
+          </div>
+          <div class="bg-emerald-500/10 text-emerald-400 p-3 rounded-xl border border-emerald-500/20">
+            <i class="fa-solid fa-bolt text-xl"></i>
+          </div>
+        </div>
+
+        <!-- Displacement Card -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex items-center justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-400 uppercase">Displacement</p>
+            <h3 id="dispVal" class="text-2xl font-bold text-white mt-1">0.0000 <span class="text-sm font-normal text-slate-400">mm</span></h3>
+          </div>
+          <div class="bg-sky-500/10 text-sky-400 p-3 rounded-xl border border-sky-500/20">
+            <i class="fa-solid fa-ruler-vertical text-xl"></i>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Graph Container -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex-1 flex flex-col min-h-[400px]">
+        <div class="flex justify-between items-center mb-4">
+          <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+            <i class="fa-solid fa-chart-line text-indigo-400"></i> Force vs Displacement Curve
+          </h2>
+          <button onclick="clearGraph()" class="text-xs text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-700 transition">
+            <i class="fa-solid fa-rotate-right mr-1"></i> Clear Graph
+          </button>
+        </div>
+        <div class="relative flex-1 w-full min-h-[350px]">
+          <canvas id="compressionChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Cloud Test History -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+            <i class="fa-solid fa-cloud text-sky-400"></i> Cloud Test History
+            <span id="cloudStatusBadge" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-400 border border-slate-700">
+              Connecting...
+            </span>
+          </h2>
+          <input type="text" id="historySearchInput" oninput="renderHistoryTable()" placeholder="Filter by operator or sample..."
+            class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500 w-56">
+        </div>
+        <div class="overflow-x-auto max-h-60 overflow-y-auto border border-slate-800 rounded-xl">
+          <table class="w-full text-left text-xs text-slate-300">
+            <thead class="bg-slate-950 text-slate-400 uppercase sticky top-0">
+              <tr>
+                <th class="px-3 py-2">Date / Time</th>
+                <th class="px-3 py-2">Operator</th>
+                <th class="px-3 py-2">Sample</th>
+                <th class="px-3 py-2">Peak Force</th>
+                <th class="px-3 py-2">Max Disp</th>
+                <th class="px-3 py-2 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody" class="divide-y divide-slate-800/80">
+              <tr>
+                <td colspan="6" class="px-3 py-4 text-center text-slate-500">Waiting for cloud sync...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Serial Console & Export -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
+        <div class="flex justify-between items-center">
+          <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+            <i class="fa-solid fa-terminal text-indigo-400"></i> Serial Data Stream (CSV)
+          </h2>
+          <div class="flex space-x-2">
+            <button onclick="exportCSV()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-3 py-1.5 rounded-lg transition">
+              <i class="fa-solid fa-download mr-1"></i> Export CSV
+            </button>
+            <button onclick="clearConsole()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white border border-slate-700 px-3 py-1.5 rounded-lg transition">
+              Clear
+            </button>
+          </div>
+        </div>
+        <div id="serialConsole" class="bg-slate-950 border border-slate-800 rounded-xl p-3 h-32 overflow-y-auto font-mono text-xs text-slate-300 space-y-1">
+          <div class="text-slate-500">[System] Dashboard initialized. Ready to connect USB or simulate.</div>
+        </div>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- JavaScript Application Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // STEP 1: Paste your Firebase Web App Config below when hosting on GitHub
+    // (Firebase Console -> Project Settings -> Your Apps -> Web App)
+    // =========================================================================
+    const CUSTOM_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBTytq6dBy59HzFPgz4L_ICxm_uR4_rVd0",
+      authDomain: "micro-compression-tester.firebaseapp.com",
+      projectId: "micro-compression-tester",
+      storageBucket: "micro-compression-tester.firebasestorage.app",
+      messagingSenderId: "624308093527",
+      appId: "1:624308093527:web:b2106ad9a42aed244ed912"
+    };
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'micro-compression-tester';
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let savedTestsCache = [];
+    let isRemoteHost = false;
+    let lastProcessedCmdId = null;
+
+    function updateCloudBadge(text, ok) {
+      const badge = document.getElementById('cloudStatusBadge');
+      if (!badge) return;
+      badge.innerText = text;
+      badge.className = ok
+        ? 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+        : 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20';
+    }
+
+    async function initCloudSync() {
+      try {
+        let firebaseConfig = null;
+        if (typeof __firebase_config !== 'undefined') {
+          firebaseConfig = JSON.parse(__firebase_config);
+        } else if (CUSTOM_FIREBASE_CONFIG.apiKey !== "YOUR_API_KEY") {
+          firebaseConfig = CUSTOM_FIREBASE_CONFIG;
+        } else {
+          updateCloudBadge('Add Firebase Config', false);
+          return;
+        }
+
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        updateCloudBadge('Synced', true);
+        if (typeof subscribeToTestHistory === 'function') subscribeToTestHistory();
+        subscribeToRemoteControl();
+      } catch (err) {
+        console.error('Cloud init error:', err);
+        updateCloudBadge('Offline', false);
+      }
+    }
+
+    function subscribeToRemoteControl() {
+      if (!db || !currentUser) return;
+      const cmdDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'remote_control', 'latest_command');
+      const telDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'remote_control', 'live_telemetry');
+
+      // Listen for remote commands sent from mobile
+      onSnapshot(
+        cmdDocRef,
+        (docSnap) => {
+          if (!docSnap.exists() || !isRemoteHost) return;
+          const data = docSnap.data();
+          if (data.cmdId && data.cmdId !== lastProcessedCmdId) {
+            lastProcessedCmdId = data.cmdId;
+            if (window.sendLocalSerialCommand) {
+              window.appendConsole(`[Remote RX] Executing "${data.cmd}" from mobile`);
+              window.sendLocalSerialCommand(data.cmd);
+            }
+          }
+        },
+        (err) => console.error('Remote cmd snapshot error:', err)
+      );
+
+      // Listen for live telemetry streamed from the PC host to mobile
+      onSnapshot(
+        telDocRef,
+        (docSnap) => {
+          if (!docSnap.exists() || isRemoteHost) return;
+          const data = docSnap.data();
+          if (window.applyRemoteTelemetry) {
+            window.applyRemoteTelemetry(data);
+          }
+        },
+        (err) => console.error('Remote telemetry snapshot error:', err)
+      );
+    }
+
+    window.toggleRemoteHost = function() {
+      isRemoteHost = !isRemoteHost;
+      const btn = document.getElementById('remoteHostBtn');
+      const txt = document.getElementById('remoteHostBtnText');
+      if (isRemoteHost) {
+        btn.className = 'flex items-center space-x-2 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 px-4 py-2 rounded-xl text-sm font-medium transition';
+        txt.innerText = 'Remote Host: ON';
+        window.appendConsole('[Remote] PC is now listening for mobile commands.');
+      } else {
+        btn.className = 'flex items-center space-x-2 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-4 py-2 rounded-xl text-sm font-medium transition';
+        txt.innerText = 'Remote Host: OFF';
+        window.appendConsole('[Remote] Remote Host disabled.');
+      }
+    };
+
+    window.sendRemoteCommandToCloud = async function(cmd) {
+      if (!db || !currentUser) return false;
+      try {
+        const cmdDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'remote_control', 'latest_command');
+        await setDoc(cmdDocRef, {
+          cmd: String(cmd),
+          cmdId: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          sentAt: Date.now(),
+          senderUid: currentUser.uid
+        });
+        window.appendConsole(`[Remote TX] Sent "${cmd}" to PC host.`);
+        return true;
+      } catch (err) {
+        window.appendConsole(`[Remote Error] ${err.message}`);
+        return false;
+      }
+    };
+
+    let lastTelemetryPush = 0;
+    window.pushTelemetryToCloud = async function(statusText, forceG, forceN, dispMM) {
+      if (!isRemoteHost || !db || !currentUser) return;
+      const now = Date.now();
+      if (now - lastTelemetryPush < 180) return; // Throttle to ~5 updates/sec
+      lastTelemetryPush = now;
+      try {
+        const telDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'remote_control', 'live_telemetry');
+        await setDoc(telDocRef, {
+          statusText: statusText || '',
+          forceG: Number(forceG) || 0,
+          forceN: Number(forceN) || 0,
+          dispMM: Number(dispMM) || 0,
+          updatedAt: now
+        });
+      } catch (err) {
+        console.error('Telemetry push error:', err);
+      }
+    };
+    // --- Send Command to Arduino (or via Cloud Remote to PC Host) ---
+    async function sendSerialCommand(cmd) {
+      if (isSimulating) {
+        appendConsole(`[Simulated TX] ${cmd}`);
+        if (cmd === 's') simulateTestRun();
+        return;
+      }
+
+      if (!port || !port.writable) {
+        // Fallback: if no USB connected (e.g. on mobile), send command via cloud remote control
+        if (window.sendRemoteCommandToCloud) {
+          await window.sendRemoteCommandToCloud(cmd);
+        } else {
+          appendConsole("[Error] Serial port not connected.");
+        }
+        return;
+      }
+
+      await sendLocalSerialCommand(cmd);
+    }
+
+    async function sendLocalSerialCommand(cmd) {
+      if (!port || !port.writable) {
+        appendConsole("[Error] Serial port not connected on host.");
+        return;
+      }
+      try {
+        const encoder = new TextEncoder();
+        const writer = port.writable.getWriter();
+        await writer.write(encoder.encode(cmd + "\n"));
+        writer.releaseLock();
+        appendConsole(`[TX] ${cmd}`);
+      } catch (err) {
+        appendConsole("[Write Error] " + err.message);
+      }
+    }
+    window.sendLocalSerialCommand = sendLocalSerialCommand;
+
+    window.applyRemoteTelemetry = function(data) {
+      if (port) return; // Ignore remote mirror when directly connected via USB
+      if (data.statusText) {
+        document.getElementById('statusText').innerText = data.statusText;
+      }
+      if (typeof data.forceG === 'number') {
+        document.getElementById('forceVal').innerHTML = `${data.forceG.toFixed(2)} <span class="text-sm font-normal text-slate-400">g</span>`;
+      }
+      if (typeof data.forceN === 'number') {
+        document.getElementById('forceNVal').innerHTML = `${data.forceN.toFixed(4)} <span class="text-sm font-normal text-slate-400">N</span>`;
+      }
+      if (typeof data.dispMM === 'number') {
+        document.getElementById('dispVal').innerHTML = `${data.dispMM.toFixed(4)} <span class="text-sm font-normal text-slate-400">mm</span>`;
+      }
+    };
+
+    window.exportSavedTestCSV = function(id) {
+      const record = savedTestsCache.find((x) => x.id === id);
+      if (!record) return;
+      try {
+        const pts = JSON.parse(record.pointsJson || '[]');
+        const rows = ['Displacement_mm,Force_g,Force_N\n'];
+        pts.forEach((pt) => {
+          rows.push(`${Number(pt.x).toFixed(4)},${Number(pt.y).toFixed(2)},${(Number(pt.y) * 0.00980665).toFixed(4)}\n`);
+        });
+        const blob = new Blob(rows, { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const safeSample = (record.sample || 'sample').replace(/[^a-z0-9_-]/gi, '_');
+        a.download = `test_${safeSample}_${record.id.slice(0, 6)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      } catch (e) {
+        window.appendConsole('[Cloud Error] Failed to export saved CSV.');
+      }
+    };
+
+    window.deleteSavedTest = async function(id) {
+      if (!db || !currentUser) return;
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'compression_tests', id));
+        window.appendConsole('[Cloud] Deleted test record.');
+      } catch (err) {
+        window.appendConsole(`[Cloud Error] ${err.message}`);
+      }
+    };
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    initCloudSync();
+  </script>
+
+  <script>
+    let port, reader, inputDone, outputStream;
+    let readerActive = false;
+    let isSimulating = false;
+    let simInterval = null;
+    let compressionChart = null;
+    let csvDataLog = ["Displacement_mm,Force_g,Force_N\n"];
+    let calMonitorActive = false;
+
+    // --- Initialize Chart.js with 0.005 X-axis step increments ---
+    window.addEventListener('DOMContentLoaded', () => {
+      const canvasEl = document.getElementById('compressionChart');
+      if (!canvasEl) {
+        console.error("Compression chart canvas element not found!");
+        return;
+      }
+
+      const ctx = canvasEl.getContext('2d');
+      compressionChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          datasets: [{
+            label: 'Force (g) vs Displacement (mm)',
+            data: [],
+            borderColor: '#6366f1',
+            backgroundColor: 'rgba(99, 102, 241, 0.15)',
+            borderWidth: 2.5,
+            pointRadius: 2,
+            pointHoverRadius: 5,
+            fill: true,
+            tension: 0.1
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 0 },
+          scales: {
+            x: {
+              type: 'linear',
+              position: 'bottom',
+              title: {
+                display: true,
+                text: 'Displacement (mm)',
+                color: '#94a3b8',
+                font: { family: 'Inter', size: 12, weight: '600' }
+              },
+              grid: { color: '#1e293b' },
+              ticks: {
+                color: '#94a3b8',
+                font: { family: 'Inter' },
+                stepSize: 0.005, // Fine-grained 0.005mm step increments (0.005, 0.010, 0.015...)
+                callback: function(value) {
+                  return Number(value).toFixed(3);
+                }
+              },
+              min: 0,
+              suggestedMax: 0.2
+            },
+            y: {
+              type: 'linear',
+              title: {
+                display: true,
+                text: 'Load / Force (g)',
+                color: '#94a3b8',
+                font: { family: 'Inter', size: 12, weight: '600' }
+              },
+              grid: { color: '#1e293b' },
+              ticks: { color: '#94a3b8', font: { family: 'Inter' } },
+              min: 0,
+              suggestedMax: 100
+            }
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#111827',
+              titleColor: '#ffffff',
+              bodyColor: '#cbd5e1',
+              borderColor: '#374151',
+              borderWidth: 1,
+              callbacks: {
+                label: function(context) {
+                  return ` Disp: ${Number(context.parsed.x).toFixed(4)} mm | Load: ${Number(context.parsed.y).toFixed(2)} g`;
+                }
+              }
+            }
+          }
+        }
+      });
+    });
+
+    // --- Web Serial API Connection ---
+    async function toggleConnection() {
+      if (isSimulating) toggleSimulation();
+
+      if (port) {
+        await disconnectSerial();
+        return;
+      }
+
+      if (!('serial' in navigator)) {
+        appendConsole("[Error] Web Serial API not supported in this browser. Use Chrome or Edge.");
+        return;
+      }
+
+      try {
+        port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+
+        document.getElementById('connectionBadge').className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20';
+        document.getElementById('connectionBadge').innerText = 'Connected (115200)';
+        document.getElementById('connectBtnText').innerText = 'Disconnect USB';
+        appendConsole("[System] Serial port opened successfully at 115200 baud.");
+
+        readerActive = true;
+        readSerialLoop();
+      } catch (err) {
+        console.error(err);
+        appendConsole("[Error] " + err.message);
+      }
+    }
+
+    async function disconnectSerial() {
+      readerActive = false;
+      if (reader) {
+        await reader.cancel();
+        if (inputDone) await inputDone.catch(() => {});
+      }
+      if (port) {
+        await port.close();
+        port = null;
+      }
+      document.getElementById('connectionBadge').className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/20';
+      document.getElementById('connectionBadge').innerText = 'Disconnected';
+      document.getElementById('connectBtnText').innerText = 'Connect USB';
+      appendConsole("[System] Serial port closed.");
+    }
+
+    async function readSerialLoop() {
+      const textDecoder = new TextDecoderStream();
+      inputDone = port.readable.pipeTo(textDecoder.writable);
+      reader = textDecoder.readable.getReader();
+
+      let lineBuffer = "";
+      try {
+        while (readerActive) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value) {
+            lineBuffer += value;
+            let lines = lineBuffer.split('\n');
+            lineBuffer = lines.pop(); // Keep incomplete trailing chunk
+            for (let line of lines) {
+              handleIncomingLine(line.trim());
+            }
+          }
+        }
+      } catch (error) {
+        appendConsole("[Read Error] " + error.message);
+      } finally {
+        reader.releaseLock();
+      }
+    }
+
+    // --- Send Command to Arduino ---
+    async function sendSerialCommand(cmd) {
+      if (isSimulating) {
+        appendConsole(`[Simulated TX] ${cmd}`);
+        if (cmd === 's') simulateTestRun();
+        return;
+      }
+
+      if (!port || !port.writable) {
+        appendConsole("[Error] Serial port not connected.");
+        return;
+      }
+
+      try {
+        const encoder = new TextEncoder();
+        const writer = port.writable.getWriter();
+        await writer.write(encoder.encode(cmd + "\n"));
+        writer.releaseLock();
+        appendConsole(`[TX] ${cmd}`);
+      } catch (err) {
+        appendConsole("[Write Error] " + err.message);
+      }
+    }
+
+    function startTest() {
+      const targetG = document.getElementById('targetForceInput').value;
+      sendSerialCommand(targetG);
+    }
+
+    function toggleCalMonitor() {
+      calMonitorActive = !calMonitorActive;
+      const btn = document.getElementById('calMonBtn');
+      btn.innerText = calMonitorActive ? "Live Read: ON" : "Live Read: OFF";
+      btn.className = calMonitorActive
+        ? "text-xs bg-amber-500 text-slate-950 border border-amber-400 px-2.5 py-1 rounded-lg font-semibold transition"
+        : "text-xs bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2.5 py-1 rounded-lg font-medium transition";
+      sendSerialCommand('m');
+    }
+
+    function calibrateUpwardLoad() {
+      const knownG = parseFloat(document.getElementById('knownCalMassInput').value);
+      if (isNaN(knownG) || knownG <= 0.1) {
+        appendConsole("[Error] Enter a valid known upward calibration mass (> 0.1g).");
+        return;
+      }
+      sendSerialCommand(`c:${knownG}`);
+    }
+
+    // --- Parse Incoming Serial Data ---
+    function handleIncomingLine(line) {
+      if (!line) return;
+      appendConsole(line);
+
+      // Check if line is status update
+      if (line.startsWith("[STATUS]")) {
+        const newStatus = line.replace("[STATUS]", "").trim();
+        document.getElementById('statusText').innerText = newStatus;
+        if (window.pushTelemetryToCloud) {
+          window.pushTelemetryToCloud(newStatus, 0, 0, 0);
+        }
+        return;
+      }
+
+      // Check for live calibration monitor stream
+      if (line.startsWith("[CAL]")) {
+        const parts = line.replace("[CAL]", "").trim().split(',');
+        parts.forEach(p => {
+          const [k, v] = p.split(':');
+          if (k === 'ForceG') document.getElementById('calLiveForce').innerText = `${parseFloat(v).toFixed(2)} g`;
+          if (k === 'Factor') document.getElementById('calActiveFactor').innerText = parseFloat(v).toFixed(2);
+        });
+        return;
+      }
+
+      // Check for completed calibration result
+      if (line.startsWith("[CAL_DONE]")) {
+        const parts = line.replace("[CAL_DONE]", "").trim().split(',');
+        let newF = "";
+        parts.forEach(p => {
+          const [k, v] = p.split(':');
+          if (k === 'NewFactor') {
+            newF = parseFloat(v).toFixed(2);
+            document.getElementById('calActiveFactor').innerText = newF;
+          }
+          if (k === 'VerifiedG') {
+            document.getElementById('calLiveForce').innerText = `${parseFloat(v).toFixed(2)} g`;
+          }
+        });
+        appendConsole(`[System] Calibration updated! Copy factor (${newF}) to Arduino sketch for permanent save.`);
+        return;
+      }
+
+      // Check if line is CSV telemetry: Displacement,ForceG,ForceN
+      let parts = line.split(',');
+      if (parts.length === 3) {
+        let disp = parseFloat(parts[0]);
+        let forceG = parseFloat(parts[1]);
+        let forceN = parseFloat(parts[2]);
+
+        if (!isNaN(disp) && !isNaN(forceG) && !isNaN(forceN)) {
+          // Ignore trailing home-reset zero point if a test already has recorded data
+          // This keeps the final peak readings on the top cards and prevents the diagonal line back to (0,0)
+          const hasData = compressionChart && compressionChart.data.datasets[0].data.length > 0;
+          if (hasData && disp === 0 && forceG === 0 && forceN === 0) {
+            return;
+          }
+
+          // Update UI Cards
+          document.getElementById('forceVal').innerHTML = `${forceG.toFixed(2)} <span class="text-sm font-normal text-slate-400">g</span>`;
+          document.getElementById('forceNVal').innerHTML = `${forceN.toFixed(4)} <span class="text-sm font-normal text-slate-400">N</span>`;
+          document.getElementById('dispVal').innerHTML = `${disp.toFixed(4)} <span class="text-sm font-normal text-slate-400">mm</span>`;
+
+          // Append to Chart dataset
+          if (compressionChart) {
+            compressionChart.data.datasets[0].data.push({ x: disp, y: forceG });
+            compressionChart.update('none'); // Instant rendering without stutter
+          }
+
+          // Mirror live readings to mobile via cloud when acting as Remote Host
+          if (window.pushTelemetryToCloud) {
+            const currentStatus = document.getElementById('statusText')?.innerText || '';
+            window.pushTelemetryToCloud(currentStatus, forceG, forceN, disp);
+          }
+
+          // Log CSV
+          csvDataLog.push(`${disp.toFixed(4)},${forceG.toFixed(2)},${forceN.toFixed(4)}\n`);
+        }
+      }
+    }
+
+    // --- Simulation Mode ---
+    function toggleSimulation() {
+      if (port) disconnectSerial();
+
+      isSimulating = !isSimulating;
+      const simBtn = document.getElementById('simBtn');
+      const badge = document.getElementById('connectionBadge');
+
+      if (isSimulating) {
+        simBtn.className = 'flex items-center space-x-2 bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-500 px-4 py-2 rounded-xl text-sm font-medium transition shadow-lg shadow-indigo-600/30';
+        badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20';
+        badge.innerText = 'Simulation Mode';
+        appendConsole("[System] Simulation mode activated.");
+        simulateTestRun();
+      } else {
+        simBtn.className = 'flex items-center space-x-2 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-4 py-2 rounded-xl text-sm font-medium transition';
+        badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/20';
+        badge.innerText = 'Disconnected';
+        if (simInterval) clearInterval(simInterval);
+        appendConsole("[System] Simulation mode stopped.");
+      }
+    }
+
+    function simulateTestRun() {
+      if (!isSimulating) return;
+      if (simInterval) clearInterval(simInterval);
+
+      let step = 0;
+      let targetG = parseFloat(document.getElementById('targetForceInput').value) || 50.0;
+      document.getElementById('statusText').innerText = "Compressing Sample (Simulated)...";
+      appendConsole("--- Starting Simulated Compression Test ---");
+
+      simInterval = setInterval(() => {
+        step++;
+        let disp = step * 0.005; // 0.005mm micro steps
+        let forceG = Math.min(targetG, Math.pow(disp * 35, 1.4) * (targetG / 30) + (Math.random() * 0.5));
+        let forceN = forceG * 0.00980665;
+
+        handleIncomingLine(`${disp.toFixed(4)},${forceG.toFixed(2)},${forceN.toFixed(4)}`);
+
+        if (forceG >= targetG || disp >= 0.2) {
+          clearInterval(simInterval);
+          document.getElementById('statusText').innerText = "System Idle (At Home 0.0mm)";
+          appendConsole("--- Target Load Reached. Returning to Home Position ---");
+        }
+      }, 100);
+    }
+
+    // --- Utilities ---
+    function appendConsole(text) {
+      const consoleEl = document.getElementById('serialConsole');
+      const timeStr = new Date().toLocaleTimeString();
+      consoleEl.innerHTML += `<div><span class="text-slate-600">[${timeStr}]</span> ${text}</div>`;
+      consoleEl.scrollTop = consoleEl.scrollHeight;
+    }
+
+    function clearConsole() {
+      document.getElementById('serialConsole').innerHTML = '';
+    }
+
+    function clearGraph() {
+      if (compressionChart) {
+        compressionChart.data.datasets[0].data = [];
+        compressionChart.update();
+      }
+      csvDataLog = ["Displacement_mm,Force_g,Force_N\n"];
+      appendConsole("[System] Graph and CSV log cleared.");
+    }
+
+    function exportCSV() {
+      const blob = new Blob(csvDataLog, { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `compression_test_${new Date().toISOString().slice(0,10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      appendConsole("[System] CSV log exported successfully.");
+    }
+
+    // --- Helpers for Cloud Sync Module ---
+    window.getCurrentChartPoints = function() {
+      if (!compressionChart) return [];
+      return compressionChart.data.datasets[0].data.map((pt) => ({ x: pt.x, y: pt.y }));
+    };
+
+    window.loadPointsToGraph = function(pts, peakForceG, maxDispMM) {
+      if (compressionChart) {
+        compressionChart.data.datasets[0].data = pts;
+        compressionChart.update();
+      }
+      document.getElementById('forceVal').innerHTML = `${Number(peakForceG).toFixed(2)} <span class="text-sm font-normal text-slate-400">g</span>`;
+      document.getElementById('forceNVal').innerHTML = `${(Number(peakForceG) * 0.00980665).toFixed(4)} <span class="text-sm font-normal text-slate-400">N</span>`;
+      document.getElementById('dispVal').innerHTML = `${Number(maxDispMM).toFixed(4)} <span class="text-sm font-normal text-slate-400">mm</span>`;
+    };
+  </script>
+</body>
+</html>
